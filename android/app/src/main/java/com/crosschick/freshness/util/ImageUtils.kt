@@ -3,14 +3,70 @@ package com.crosschick.freshness.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import androidx.camera.core.ImageProxy
 import androidx.exifinterface.media.ExifInterface
+import com.crosschick.freshness.ml.CropSpec
+import java.io.File
 import kotlin.math.max
 
 object ImageUtils {
+
+    private const val TEMP_DIR = "scan"
+
+    /** Sisi minimum hasil decode area kotak (≈ skala ROI training: ROI img1024 ±600–770 px → 224). */
+    private const val REGION_MIN_SIDE = 512
+
+    /**
+     * Foto ImageCapture (JPEG di memori) → Bitmap HANYA area [crop], diputar tegak.
+     * Memakai BitmapRegionDecoder + inSampleSize agar foto 12 MP tidak di-decode utuh (hemat RAM).
+     */
+    fun decodeJpegRegion(image: ImageProxy, crop: CropSpec): Bitmap {
+        val buffer = image.planes[0].buffer.duplicate().apply { rewind() }
+        val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
+        val decoder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            BitmapRegionDecoder.newInstance(bytes, 0, bytes.size)
+        } else {
+            legacyRegionDecoder(bytes)
+        } ?: throw IllegalArgumentException("JPEG tidak dapat dibaca")
+        try {
+            var sample = 1
+            while (crop.side / (sample * 2) >= REGION_MIN_SIDE) sample *= 2
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val rect = Rect(crop.x0, crop.y0, crop.x0 + crop.side, crop.y0 + crop.side)
+            val region = decoder.decodeRegion(rect, opts) ?: throw IllegalStateException("Area foto gagal di-decode")
+            if (crop.rotationDegrees == 0) return region
+            val matrix = Matrix().apply { postRotate(crop.rotationDegrees.toFloat()) }
+            return Bitmap.createBitmap(region, 0, 0, region.width, region.height, matrix, true)
+        } finally {
+            decoder.recycle()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyRegionDecoder(bytes: ByteArray): BitmapRegionDecoder? =
+        BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
+
+    /** Simpan sementara (lossless) di cache aplikasi; dihapus setelah halaman detail ditutup. */
+    fun saveTempPng(cacheDir: File, bitmap: Bitmap): File {
+        val dir = File(cacheDir, TEMP_DIR).apply { mkdirs() }
+        val file = File(dir, "capture_${System.currentTimeMillis()}.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return file
+    }
+
+    /** Hapus sisa foto sementara (privasi: foto tidak disimpan permanen). */
+    fun clearTemp(cacheDir: File) {
+        File(cacheDir, TEMP_DIR).listFiles()?.forEach { it.delete() }
+    }
 
     /** Decode Uri -> Bitmap ARGB_8888 (software), orientasi EXIF dikoreksi, sisi terpanjang <= [maxSide]. */
     fun loadBitmap(context: Context, uri: Uri, maxSide: Int = 1024): Bitmap {

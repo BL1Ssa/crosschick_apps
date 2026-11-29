@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Tidak ada permission INTERNET: seluruh inferensi berjalan offline di perangkat. -->
+    <!-- Kamera live (CameraX). Frame hanya diolah di memori, tidak disimpan maupun dikirim. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- Tidak wajib: tanpa kamera, aplikasi tetap bisa menilai foto dari galeri. -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -22,14 +26,14 @@
             </intent-filter>
         </activity>
 
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
+        <activity
+            android:name=".scan.LiveScanActivity"
             android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".result.ResultActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
     </application>
 </manifest>

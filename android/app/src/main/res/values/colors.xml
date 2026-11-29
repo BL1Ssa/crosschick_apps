@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand">#C62828</color>
-    <color name="fresh">#2E7D32</color>
-    <color name="medium">#EF6C00</color>
-    <color name="spoiled">#C62828</color>
     <color name="neutral">#424242</color>
     <color name="preview_bg">#EEEEEE</color>
+
+    <!-- Status hasil: biru vs oranye tua (dapat dibedakan pada buta warna merah-hijau); teks putih kontras ≥ 4,5:1
+         (#1757AC ≈ 7,0:1; #B3470F ≈ 5,5:1). Warna hanya penanda tambahan — label selalu teks + ikon. -->
+    <color name="status_fresh">#1757AC</color>
+    <color name="status_spoiled">#B3470F</color>
+    <color name="status_measuring">#424242</color>
 </resources>

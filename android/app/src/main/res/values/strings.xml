@@ -3,16 +3,56 @@
     <string name="app_name">CrossChick Freshness</string>
     <string name="title">Deteksi Kesegaran Daging Ayam</string>
     <string name="subtitle">MobileNetV4-Conv-Small R224 · Offline (TFLite C++)</string>
-    <string name="btn_gallery">Galeri</string>
-    <string name="btn_camera">Kamera</string>
-    <string name="hint_pick_image">Pilih foto daging ayam dari galeri atau kamera.</string>
+    <string name="home_description">Arahkan kamera ke satu potong daging ayam. Aplikasi menilai kesegarannya secara langsung, sepenuhnya di HP ini (tanpa internet).</string>
+
+    <!-- Layar utama -->
+    <string name="btn_live">Pindai Live</string>
+    <string name="btn_gallery">Pilih dari Galeri</string>
     <string name="loading_model">Memuat model…</string>
-    <string name="analyzing">Menganalisis…</string>
     <string name="model_ready">Model siap (%1$d kelas)</string>
     <string name="model_failed">Gagal memuat model: %1$s</string>
+    <string name="how_to_title">Cara memakai</string>
+    <string name="how_to_body">1. Letakkan satu potong daging ayam utuh di dalam kotak.\n2. Pastikan cahaya merata, hindari bayangan dan pantulan.\n3. Tunggu label stabil, lalu tekan \"Ambil Foto\" untuk melihat perkiraan persentase dan sisa waktu.</string>
+
+    <!-- Label hasil (selalu teks + ikon) -->
+    <string name="label_fresh">SEGAR</string>
+    <string name="label_spoiled">TIDAK SEGAR</string>
+    <string name="label_measuring">Mengukur…</string>
+    <string name="chip_live">%1$s · %2$s</string>
+    <string name="confidence_high">keyakinan tinggi</string>
+    <string name="confidence_medium">keyakinan sedang</string>
+    <string name="confidence_low">keyakinan rendah</string>
+
+    <!-- Kamera live -->
+    <string name="camera_preview">Pratinjau kamera</string>
+    <string name="hint_place_meat">Letakkan 1 potong daging ayam utuh di dalam kotak</string>
+    <string name="hint_not_meat">Arahkan kotak ke daging ayam</string>
+    <string name="hint_too_dark">Terlalu gelap — tambah cahaya</string>
+    <string name="hint_too_bright">Terlalu terang atau silau — hindari pantulan cahaya</string>
+    <string name="hint_blurry">Gambar buram — pegang HP lebih stabil</string>
+    <string name="perf_live">Inferensi %1$.0f ms · %2$.1f penilaian/detik</string>
+    <string name="btn_back">Kembali</string>
+    <string name="btn_capture">Ambil Foto &amp; Lihat Detail</string>
+    <string name="btn_grant">Izinkan Kamera</string>
+    <string name="camera_permission_needed">Izin kamera diperlukan untuk pemindaian live. Gambar tidak dikirim ke mana pun — semuanya diproses di HP ini. Anda juga bisa memakai foto dari galeri di layar utama.</string>
+    <string name="camera_failed">Kamera gagal dibuka: %1$s</string>
+    <string name="capture_failed">Foto gagal diambil. Coba lagi.</string>
+    <string name="disclaimer_short">Hasil berupa perkiraan, bukan pengganti uji laboratorium.</string>
+
+    <!-- Halaman detail -->
+    <string name="result_title">Hasil Pemeriksaan</string>
+    <string name="image_result">Foto daging yang dinilai</string>
     <string name="classify_failed">Gagal menganalisis gambar: %1$s</string>
-    <string name="result_confidence">Keyakinan: %1$.1f%%</string>
-    <string name="result_timing">Preprocess %1$.1f ms · Inferensi %2$.1f ms</string>
-    <string name="low_confidence">Keyakinan rendah. Ambil ulang foto dengan pencahayaan merata dan fokus pada daging.</string>
-    <string name="image_preview">Pratinjau gambar</string>
+    <string name="status_ok">Perkiraan: masih layak. Segera masak atau simpan di kulkas.</string>
+    <string name="status_not_recommended">Tidak disarankan dikonsumsi.</string>
+    <string name="status_uncertain">Hasil tidak pasti. Ulangi foto dengan cahaya merata. Bila ragu, jangan dikonsumsi.</string>
+    <string name="detail_percent">Perkiraan kesegaran: %1$s%%</string>
+    <string name="detail_remaining">Masih layak di suhu ruang: ±%1$s jam lagi</string>
+    <string name="detail_remaining_zero">Sisa waktu di suhu ruang: 0 jam</string>
+    <string name="detail_confidence">Keyakinan model: %1$s</string>
+    <string name="detail_rough_note">Persentase dan jam adalah perkiraan kasar; belum divalidasi untuk ayam lokal dan suhu ruang di Indonesia.</string>
+    <string name="disclaimer_full">Hasil berupa perkiraan, bukan pengganti uji laboratorium. Periksa juga bau, lendir, dan warna daging. Bila ragu, jangan dikonsumsi.</string>
+    <string name="result_timing">Pra-proses %1$.1f ms · Inferensi %2$.1f ms</string>
+    <string name="btn_retry">Ulangi</string>
+    <string name="btn_done">Selesai</string>
 </resources>

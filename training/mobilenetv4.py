@@ -10,10 +10,12 @@ Stem (112px) -> stage0 (56px) -> stage1 (28px) -> stage2 (14px) -> stage3 (7px)
 
 from __future__ import annotations
 
+import math
+
 import keras
 from keras import layers
 
-from config import IMAGENET_MEAN, IMAGENET_STD, INPUT_SHAPE
+from config import CLASS_NAMES, IMAGENET_MEAN, IMAGENET_STD, INPUT_SHAPE, OUTPUT_CLASS, OUTPUT_TIME
 
 BN_MOMENTUM = 0.99
 BN_EPSILON = 1e-5  # sama dengan PyTorch/timm agar bobot porting identik
@@ -145,6 +147,35 @@ def build_classifier(num_classes: int, input_shape=INPUT_SHAPE, dropout: float =
     outputs = layers.Dense(num_classes, activation="softmax", dtype="float32",
                            name="predictions")(x)
     return keras.Model(inputs, outputs, name="mnv4_conv_small_freshness"), backbone
+
+
+def _softplus_inverse(y: float) -> float:
+    return y + math.log(-math.expm1(-y))
+
+
+def build_freshness_model(num_classes: int = len(CLASS_NAMES), input_shape=INPUT_SHAPE,
+                          dropout: float = 0.3, time_init_h: float = 6.0):
+    """Model multi-task CrossChick v1.0: RGB float32 [0..255] -> {freshness_class, storage_h}.
+
+    - `freshness_class`: softmax `num_classes` (urutan = config.CLASS_NAMES = labels.txt).
+    - `storage_h`: regresi t̂ lama simpan (jam, >= 0 lewat softplus). Bias awal = `time_init_h`
+      (± rerata storage_h MD_CQE) agar head waktu mulai dari tebakan yang masuk akal.
+    Backbone & normalisasi sama dengan `build_classifier`, sehingga bobot ImageNet timm tetap dipakai.
+    Persentase & sisa jam TIDAK dihitung di sini, melainkan di C++ FreshnessScorer (CLAUDE.md §3).
+    """
+    backbone, _ = build_backbone(input_shape)
+    inputs = keras.Input(shape=input_shape, name="image")
+    x = layers.Rescaling(1.0 / 255.0, name="rescale")(inputs)
+    x = layers.Normalization(mean=list(IMAGENET_MEAN),
+                             variance=[s ** 2 for s in IMAGENET_STD],
+                             name="imagenet_norm")(x)
+    x = backbone(x)
+    x = layers.Dropout(dropout, name="dropout")(x)
+    cls = layers.Dense(num_classes, activation="softmax", dtype="float32", name=OUTPUT_CLASS)(x)
+    t = layers.Dense(1, activation="softplus", dtype="float32", name=OUTPUT_TIME,
+                     bias_initializer=keras.initializers.Constant(_softplus_inverse(time_init_h)))(x)
+    model = keras.Model(inputs, {OUTPUT_CLASS: cls, OUTPUT_TIME: t}, name="mnv4_conv_small_crosschick")
+    return model, backbone
 
 
 if __name__ == "__main__":

@@ -65,12 +65,20 @@ pip install -r requirements.txt
 pip install -r requirements-convert.txt
 python convert_timm_weights.py
 
-# 3. Training
-python train.py --data-dir ..\dataset --pretrained-weights weights\mnv4_conv_small_imagenet.weights.h5
+# 3. Training (split final + profil augmentasi market = resep model aplikasi v1.0; output: runs\<exp>\<split>\)
+# Prasyarat: dataset\splits\*.json dari build_labels.py -> preprocess.py -> splits.py,
+# dan build_backgrounds.py untuk --aug-profile market. Bobot ImageNet default: weights\mnv4_conv_small_imagenet.weights.h5
+# JANGAN pakai --exp A2_market_final: folder run yang sudah ada DITIMPA, dan itu model aplikasi v1.0.
+python train.py --split final --exp model_saya --aug-profile market
 
 # 4. Evaluasi & export
-python evaluate.py --model outputs\best.keras --data-dir ..\dataset\test
-python export_tflite.py --model outputs\best.keras --quant fp16 --data-dir ..\dataset\val
+# Uji model pada folder foto bebas (foto pasar / uji lapangan) dengan alur = aplikasi.
+# --model boleh diulang (default: model di assets aplikasi); label per foto: --truth-csv (file,label)
+python eval_folder.py --repo .. --folder ..\dataset\gambar_dari_wa --truth segar --out ..\dataset\hasil_uji\pasar
+# Export TFLite fp16 + labels.txt + calibration.json -> runs\model_saya\final\export\
+python export_tflite.py --run-dir runs\model_saya\final --quant fp16
+# Bandingkan model baru dengan model aplikasi pada foto yang sama:
+python eval_folder.py --repo .. --folder ..\dataset\gambar_dari_wa --truth segar --model runs\model_saya\final\export\freshness_mnv4s_r224_fp16.tflite --model ..\android\app\src\main\assets\freshness_model.tflite --out ..\dataset\hasil_uji\banding
 
 # 5. Source TensorFlow Lite untuk C++
 cd ..

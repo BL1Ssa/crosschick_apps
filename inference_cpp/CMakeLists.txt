@@ -18,12 +18,28 @@ if(NOT TARGET tensorflow-lite)
   set(TFLITE_ENABLE_XNNPACK ON CACHE BOOL "" FORCE)
   set(TFLITE_ENABLE_GPU OFF CACHE BOOL "" FORCE)
   set(ABSL_PROPAGATE_CXX_STD ON CACHE BOOL "" FORCE)
+  # TFLite & XNNPACK mengunduh pthreadpool/cpuinfo/FP16/FXdiv lewat sub-build
+  # `cmake -G "${CMAKE_GENERATOR}"` tanpa meneruskan CMAKE_MAKE_PROGRAM. Ninja bawaan
+  # SDK Android tidak ada di PATH sehingga sub-build gagal. PATH proses CMake ini
+  # diwarisi execute_process, jadi folder Ninja cukup ditambahkan di depannya.
+  if(CMAKE_GENERATOR MATCHES "Ninja" AND CMAKE_MAKE_PROGRAM)
+    get_filename_component(_ninja_dir "${CMAKE_MAKE_PROGRAM}" DIRECTORY)
+    file(TO_NATIVE_PATH "${_ninja_dir}" _ninja_dir)
+    if(CMAKE_HOST_WIN32)
+      set(ENV{PATH} "${_ninja_dir};$ENV{PATH}")
+    else()
+      set(ENV{PATH} "${_ninja_dir}:$ENV{PATH}")
+    endif()
+  endif()
   add_subdirectory("${TFLITE_SOURCE_DIR}/tensorflow/lite"
                    "${CMAKE_CURRENT_BINARY_DIR}/tensorflow-lite" EXCLUDE_FROM_ALL)
 endif()
 
 # ---- Library inti (dipakai CLI desktop & JNI Android) ----
-add_library(crosschick_inference STATIC src/freshness_classifier.cpp)
+add_library(crosschick_inference STATIC
+    src/freshness_classifier.cpp
+    src/freshness_scorer.cpp
+    src/image_ops.cpp)
 target_include_directories(crosschick_inference PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
 target_link_libraries(crosschick_inference PUBLIC tensorflow-lite)
 

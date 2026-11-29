@@ -2,24 +2,21 @@
 
 // Inference offline kesegaran daging ayam: MobileNetV4-Conv-Small R224
 // menggunakan TensorFlow Lite (LiteRT) C++ API dari Google.
+//
+// Model v1.0 (training/export_tflite.py) memiliki signature `serve`:
+//   input  `image`            [1, 224, 224, 3] float32 RGB 0..255 (normalisasi ImageNet ada di dalam model)
+//   output `freshness_class`  [1, N] softmax, urutan = labels.txt
+//   output `storage_h`        [1, 1] perkiraan lama simpan t̂ (jam)
+// Output diambil PER NAMA. Model lama tanpa signature (1 output) tetap didukung (storage_h = NaN).
 
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "crosschick/image_ops.h"
+
 namespace crosschick {
-
-enum class PixelFormat { kRGB, kRGBA, kBGR, kBGRA };
-
-// Tampilan (non-owning) ke buffer gambar 8-bit interleaved.
-struct ImageView {
-  const uint8_t* data = nullptr;
-  int width = 0;
-  int height = 0;
-  int row_stride_bytes = 0;  // 0 = width * channel
-  PixelFormat format = PixelFormat::kRGB;
-};
 
 struct ClassifierOptions {
   int num_threads = 4;
@@ -30,6 +27,9 @@ struct Classification {
   std::string label;
   float confidence = 0.f;
   std::vector<float> probabilities;
+  bool has_storage = false;   // true bila model punya output storage_h
+  float storage_h = 0.f;      // t̂ (jam); hanya bermakna bila has_storage
+  QualityStats quality;       // statistik crop 224 yang dilihat model
   double preprocess_ms = 0.0;
   double inference_ms = 0.0;
 };
@@ -50,15 +50,21 @@ class FreshnessClassifier {
   FreshnessClassifier& operator=(const FreshnessClassifier&) = delete;
 
   void SetLabels(std::vector<std::string> labels);
+  void SetMeatRule(const MeatRule& rule);
 
-  // Center-crop 1:1 -> resize bilinear ke 224x224 -> invoke -> softmax output.
-  // Thread-safe (diserialisasi dengan mutex internal).
+  // Center-crop 1:1 -> resize bilinear ke 224x224 -> invoke (galeri / CLI tanpa ROI).
   bool Classify(const ImageView& image, Classification* result,
+                std::string* error = nullptr);
+
+  // Crop persegi `crop` (koordinat buffer + rotasi ke posisi tegak) -> 224x224 -> invoke (kamera live).
+  // Thread-safe (diserialisasi dengan mutex internal).
+  bool Classify(const ImageView& image, const CropSpec& crop, Classification* result,
                 std::string* error = nullptr);
 
   int input_width() const;
   int input_height() const;
   int num_classes() const;
+  bool has_storage_output() const;
 
  private:
   FreshnessClassifier();

@@ -6,6 +6,11 @@ venv/
 training/outputs/
 training/exported/
 training/weights/
+training/runs/
+
+# Kunci penandatanganan rilis (jangan pernah di-commit)
+*.jks
+*.keystore
 
 # Dataset
 dataset/
@@ -25,3 +30,5 @@ android/app/build/
 android/app/.cxx/
 android/app/src/main/assets/*.tflite
 *.iml
+
+CLAUDE.md
