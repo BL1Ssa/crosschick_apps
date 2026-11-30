@@ -24,6 +24,8 @@ inference_cpp/build/
 # Android
 android/.gradle/
 android/.idea/
+# Pengaturan IDE JetBrains/Android Studio di root (cache katalog perangkat, pilihan run) — lokal per komputer
+.idea/
 android/local.properties
 android/build/
 android/app/build/
