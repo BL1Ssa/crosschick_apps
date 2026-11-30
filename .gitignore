@@ -33,4 +33,9 @@ android/app/.cxx/
 android/app/src/main/assets/*.tflite
 *.iml
 
+# Hasil build bertanda tangan dari Android Studio (berisi model) — jangan di-commit
+android/app/release/
+*.aab
+*.apk
+
 CLAUDE.md
