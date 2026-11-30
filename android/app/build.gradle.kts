@@ -5,15 +5,16 @@ plugins {
 
 android {
     namespace = "com.crosschick.freshness"
-    compileSdk = 35
+    // Google Play: aplikasi baru wajib targetSdk 36 sejak 31 Agu 2026.
+    compileSdk = 36
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.crosschick.freshness"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "0.1.0"
 
         ndk {
             // Tambahkan "x86_64" bila ingin menjalankan di emulator.

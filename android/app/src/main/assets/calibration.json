@@ -24,7 +24,7 @@
   "meat_hue_wrap_min_deg": 320.0,
   "meat_s_min": 0.14,
   "meat_v_min": 0.1,
-  "min_meat_fraction": 0.15,
+  "min_meat_fraction": 0.4,
   "min_mean_luma": 60.0,
   "max_mean_luma": 220.0,
   "max_clipped_fraction": 0.1,

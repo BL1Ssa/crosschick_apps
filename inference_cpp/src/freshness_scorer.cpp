@@ -23,7 +23,7 @@ Assessment FreshnessScorer::Assess(const Classification& c) const {
                        : c.confidence >= k.confidence_mid ? ConfidenceLevel::kMedium
                                                           : ConfidenceLevel::kLow;
 
-  // Petunjuk kualitas (hanya petunjuk; tidak memblokir hasil).
+  // Petunjuk kualitas. Gelap/silau/buram hanya petunjuk; "bukan daging" memblokir hasil (lihat status di bawah).
   const QualityStats& q = c.quality;
   if (q.mean_luma < k.min_mean_luma) a.quality_flags |= kQualityTooDark;
   if (q.mean_luma > k.max_mean_luma || q.clipped_fraction > k.max_clipped_fraction) {
@@ -44,8 +44,10 @@ Assessment FreshnessScorer::Assess(const Classification& c) const {
     a.remaining_hi_h = std::max(0.f, k.onset_h - t_lo);
   }
 
-  // Aturan keselamatan: bila ragu, jangan memberi kesan aman.
-  if (!a.is_fresh) {
+  // Aturan keselamatan: bila ragu, jangan memberi kesan aman. "Bukan daging" dicek paling awal: tanpa vonis.
+  if (a.quality_flags & kQualityNotMeat) {
+    a.status = SafetyStatus::kNotMeat;
+  } else if (!a.is_fresh) {
     a.status = SafetyStatus::kNotRecommended;
     a.percent_lo = a.percent_hi = 0.f;
     a.remaining_lo_h = a.remaining_hi_h = 0.f;

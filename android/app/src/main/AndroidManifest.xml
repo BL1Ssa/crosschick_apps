@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Tidak ada permission INTERNET: seluruh inferensi berjalan offline di perangkat. -->
-    <!-- Kamera live (CameraX). Frame hanya diolah di memori, tidak disimpan maupun dikirim. -->
+    <!-- Kamera live (CameraX). Frame hanya diolah di memori; foto hasil scan disimpan HANYA di penyimpanan internal
+         aplikasi (riwayat) dan bisa dihapus pengguna. -->
     <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- Tidak wajib: tanpa kamera, aplikasi tetap bisa menilai foto dari galeri. -->
@@ -10,11 +11,14 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
+    <!-- allowBackup=false: riwayat & foto tidak ikut dicadangkan ke cloud. -->
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.CrossChick">
+        android:theme="@style/Theme.CrossChick.Launch">
 
         <activity
             android:name=".MainActivity"
@@ -27,12 +31,27 @@
         </activity>
 
         <activity
+            android:name=".onboarding.WelcomeActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".onboarding.ThemePickerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".scan.LiveScanActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
 
         <activity
             android:name=".result.ResultActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".history.HistoryActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
     </application>

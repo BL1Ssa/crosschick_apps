@@ -19,6 +19,8 @@ data class LiveUiState(
     val error: String? = null,
     /** null = masih mengukur (warm-up); true/false = label stabil. */
     val isFresh: Boolean? = null,
+    /** Kotak tidak berisi daging (sudah dihaluskan) → chip "Bukan daging", tanpa vonis kesegaran. */
+    val notMeat: Boolean = false,
     val confidenceLevel: ConfidenceLevel = ConfidenceLevel.LOW,
     val quality: QualityHints? = null,
     val inferenceMs: Float = 0f,
@@ -59,7 +61,7 @@ class LiveScanViewModel(app: Application) : AndroidViewModel(app) {
     /** Mulai mengukur ulang (mis. kembali dari halaman detail). Aman dipanggil dari main thread. */
     fun requestReset() {
         resetRequested = true
-        _state.update { it.copy(isFresh = null) }
+        _state.update { it.copy(isFresh = null, notMeat = false) }
     }
 
     fun onFrameResult(result: FreshnessResult, timeMs: Long) {
@@ -74,12 +76,13 @@ class LiveScanViewModel(app: Application) : AndroidViewModel(app) {
             rate = if (rate == 0f) inst else 0.2f * inst + 0.8f * rate
         }
         lastFrameMs = timeMs
-        val s = smoother.update(result.pSpoiled, result.storageHours)
+        val s = smoother.update(result.pSpoiled, result.storageHours, result.quality.notMeat)
         val calibration = classifier?.calibration
         val confidence = maxOf(s.pSpoiled, 1f - s.pSpoiled)
         _state.update {
             it.copy(
                 isFresh = if (s.ready) !s.spoiled else null,
+                notMeat = s.ready && s.notMeat,
                 confidenceLevel = calibration?.levelFor(confidence) ?: ConfidenceLevel.LOW,
                 quality = result.quality,
                 inferenceMs = result.inferenceMs,

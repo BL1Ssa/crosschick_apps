@@ -55,7 +55,7 @@ class GuideOverlayView @JvmOverloads constructor(
         canvas.drawRect(0f, r.bottom, w, h, dimPaint)
         canvas.drawRect(0f, r.top, r.left, r.bottom, dimPaint)
         canvas.drawRect(r.right, r.top, w, r.bottom, dimPaint)
-        val radius = 12f * density
+        val radius = 20f * density  // sudut membulat sesuai kotak fokus di desain
         canvas.drawRoundRect(r, radius, radius, framePaint)
     }
 }

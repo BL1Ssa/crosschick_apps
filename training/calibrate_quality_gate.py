@@ -12,7 +12,10 @@ Langkah:
      (`dataset/interim/mask/`) pada sampel piksel ROI; rentang hue ditetapkan di muka (merah–kuning).
   2. Ambang petunjuk = persentil foto latih: min_meat_fraction & min_mean_luma & min_blur_variance = P2,
      max_mean_luma & max_clipped_fraction = P98. Artinya: petunjuk muncul bila foto lebih ekstrem daripada 98%
-     data latih. Ini PETUNJUK, bukan pemblokir hasil (keputusan developer 28 Nov 2026).
+     data latih. Gelap/silau/buram = PETUNJUK, bukan pemblokir hasil (keputusan developer 28 Nov 2026).
+  3. KECUALI min_meat_fraction (keputusan developer 29 Nov 2026): di bawah ambang ini aplikasi MEMBLOKIR hasil
+     (status "bukan daging", C++ SafetyStatus::kNotMeat), sehingga nilainya ditetapkan tetap (MIN_MEAT_FRACTION),
+     bukan persentil data latih (data latih difoto dari jauh: median 0,37 → persentil terlalu longgar).
 Keluaran: dataset/quality_gate.json (dibaca export_tflite.py → calibration.json).
 """
 from __future__ import annotations
@@ -39,7 +42,12 @@ SAFE_MIN_LUMA = 60.0       # luma rerata < 60 (±23% kecerahan) = gelap
 SAFE_MAX_LUMA = 220.0      # luma rerata > 220 = terlalu terang
 SAFE_MAX_CLIPPED = 0.10    # > 10% piksel terpotong = silau/pantulan
 SAFE_MIN_BLUR = 20.0       # variansi Laplacian < 20 = buram
-SAFE_MIN_MEAT = 0.15       # < 15% piksel mirip daging = kotak kemungkinan tidak berisi daging
+SAFE_MIN_MEAT = 0.15       # (lama, 28 Nov) batas atas persentil — tidak dipakai lagi untuk ambang akhir
+# Ambang "bukan daging" yang MEMBLOKIR hasil (29 Nov 2026). Dasar (fakta): uji A31 benda bukan daging → mouse 0,105
+# & 0,154, keyboard 0,384 (semua diberi "segar" oleh model); 42 foto ayam pasar (3 cara potong, 126 crop) → min 0,283,
+# median 0,909, hanya 3/126 (2,4%) < 0,40. Hanya aturan warna: benda berwarna mirip daging tetap lolos.
+# Kalibrasi ulang dengan foto A31 uji lapangan (daging & bukan daging).
+MIN_MEAT_FRACTION = 0.40
 
 
 def hsv(rgb: np.ndarray):
@@ -151,7 +159,7 @@ def main() -> int:
         "meat_hue_wrap_min_deg": HUE_WRAP_MIN_DEG,
         "meat_s_min": round(s_min, 3),
         "meat_v_min": round(v_min, 3),
-        "min_meat_fraction": round(min(pct("meat_fraction", LOW_P), SAFE_MIN_MEAT), 4),
+        "min_meat_fraction": MIN_MEAT_FRACTION,  # tetap, bukan persentil — lihat komentar MIN_MEAT_FRACTION
         "min_mean_luma": round(min(pct("mean_luma", LOW_P), SAFE_MIN_LUMA), 2),
         "max_mean_luma": round(max(pct("mean_luma", HIGH_P), SAFE_MAX_LUMA), 2),
         "max_clipped_fraction": round(max(pct("clipped_fraction", HIGH_P), SAFE_MAX_CLIPPED), 4),
@@ -163,10 +171,11 @@ def main() -> int:
         "version": 1,
         "method": "training/calibrate_quality_gate.py — crop ROI 224 seluruh foto latih; ambang = persentil "
                   f"{LOW_P:g}/{HIGH_P:g} dibatasi batas aman fisik (data latih seragam); aturan piksel daging = "
-                  "Youden J terhadap masker preprocessing. Kalibrasi ulang dengan foto A31 uji lapangan.",
+                  "Youden J terhadap masker preprocessing. min_meat_fraction tetap (pemblokir 'bukan daging', "
+                  "29 Nov 2026). Kalibrasi ulang dengan foto A31 uji lapangan.",
         "safe_bounds": {"min_mean_luma": SAFE_MIN_LUMA, "max_mean_luma": SAFE_MAX_LUMA,
-                        "max_clipped_fraction": SAFE_MAX_CLIPPED, "min_blur_variance": SAFE_MIN_BLUR,
-                        "min_meat_fraction": SAFE_MIN_MEAT},
+                        "max_clipped_fraction": SAFE_MAX_CLIPPED, "min_blur_variance": SAFE_MIN_BLUR},
+        "fixed": {"min_meat_fraction": MIN_MEAT_FRACTION},
         "n_crops": n_crops,
         "pixel_rule": {"tpr": round(tpr, 4), "fpr": round(fpr, 4), "youden_j": round(j, 4)},
         "quality_gate": gate,

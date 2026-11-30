@@ -40,7 +40,7 @@ data class Calibration(
         /** Nilai cadangan bila calibration.json tidak ada (sama dengan default C++ ScorerConfig/MeatRule). */
         val DEFAULT = Calibration(
             onsetH = 10.01f, uncertaintyH = 2.0f, confidenceHigh = 0.80f, confidenceMid = 0.65f,
-            minMeatFraction = 0.10f, minMeanLuma = 40f, maxMeanLuma = 235f, maxClippedFraction = 0.25f,
+            minMeatFraction = 0.40f, minMeanLuma = 40f, maxMeanLuma = 235f, maxClippedFraction = 0.25f,
             minBlurVariance = 20f, meatHueMaxDeg = 50f, meatHueWrapMinDeg = 320f, meatSMin = 0.12f, meatVMin = 0.25f,
         )
 

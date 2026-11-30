@@ -1,6 +1,84 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Tema dasar = Deuteranopia. Activity memilih tema dari ThemePrefs (BaseActivity) sebelum super.onCreate. -->
     <style name="Theme.CrossChick" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">@color/brand</item>
+        <item name="colorPrimary">@color/deutan_accent</item>
+        <item name="colorOnPrimary">@android:color/white</item>
+        <item name="colorPrimaryContainer">@color/deutan_accent_soft</item>
+        <item name="colorOnPrimaryContainer">@color/deutan_accent</item>
+        <item name="colorSurface">@color/bg_surface</item>
+        <item name="colorOnSurface">@color/label_primary</item>
+        <item name="colorOnSurfaceVariant">@color/label_secondary</item>
+        <item name="colorOutline">@color/separator</item>
+        <item name="android:windowBackground">@color/bg_grouped</item>
+        <item name="android:textColorPrimary">@color/label_primary</item>
+        <item name="android:textColorSecondary">@color/label_secondary</item>
+        <item name="colorStatusFresh">@color/deutan_fresh</item>
+        <item name="colorStatusSpoiled">@color/deutan_spoiled</item>
+        <item name="colorStatusUncertain">@color/status_uncertain</item>
+        <item name="colorAccentSoft">@color/deutan_accent_soft</item>
+        <item name="colorCta">@color/cta_orange</item>
+    </style>
+
+    <style name="Theme.CrossChick.Deutan" />
+
+    <style name="Theme.CrossChick.Protan">
+        <item name="colorPrimary">@color/protan_accent</item>
+        <item name="colorPrimaryContainer">@color/protan_accent_soft</item>
+        <item name="colorOnPrimaryContainer">@color/protan_accent</item>
+        <item name="colorStatusFresh">@color/protan_fresh</item>
+        <item name="colorStatusSpoiled">@color/protan_spoiled</item>
+        <item name="colorAccentSoft">@color/protan_accent_soft</item>
+    </style>
+
+    <!-- Tema saat aplikasi dibuka (sebelum Activity memasang tema pilihan): logo di tengah. -->
+    <style name="Theme.CrossChick.Launch">
+        <item name="android:windowBackground">@drawable/splash_screen</item>
+    </style>
+
+    <!-- Tombol oranye onboarding -->
+    <style name="Widget.CrossChick.Button.Cta" parent="Widget.Material3.Button">
+        <item name="backgroundTint">?attr/colorCta</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="cornerRadius">16dp</item>
+    </style>
+
+    <style name="Widget.CrossChick.Button.Primary" parent="Widget.Material3.Button">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
+    <style name="Widget.CrossChick.Button.Secondary" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
+    <style name="TextAppearance.CrossChick.LargeTitle" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="android:textSize">32sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/label_primary</item>
+    </style>
+
+    <style name="TextAppearance.CrossChick.Title" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/label_primary</item>
+    </style>
+
+    <style name="TextAppearance.CrossChick.Body" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/label_secondary</item>
+    </style>
+
+    <style name="TextAppearance.CrossChick.Caption" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/label_secondary</item>
     </style>
 </resources>

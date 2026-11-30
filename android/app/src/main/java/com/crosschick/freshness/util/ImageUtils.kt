@@ -63,7 +63,14 @@ object ImageUtils {
         return file
     }
 
-    /** Hapus sisa foto sementara (privasi: foto tidak disimpan permanen). */
+    /** Potongan persegi di tengah (= area yang dinilai C++ CenterCrop). Bitmap yang sudah persegi dikembalikan apa adanya. */
+    fun centerSquare(src: Bitmap): Bitmap {
+        if (src.width == src.height) return src
+        val side = minOf(src.width, src.height)
+        return Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+    }
+
+    /** Hapus sisa foto sementara kamera live (foto riwayat disimpan terpisah di filesDir/history). */
     fun clearTemp(cacheDir: File) {
         File(cacheDir, TEMP_DIR).listFiles()?.forEach { it.delete() }
     }

@@ -37,6 +37,18 @@ class LabelSmootherTest {
     }
 
     @Test
+    fun notMeat_smoothed_withHysteresis_andReset() {
+        val s = LabelSmoother(alpha = 0.5f, enterSpoiled = 0.6f, exitSpoiled = 0.4f, warmupFrames = 1)
+        assertTrue(s.update(0.1f, null, notMeatFrame = true).notMeat)    // warm-up: EMA 1,0 → bukan daging
+        assertTrue(s.update(0.1f, null, notMeatFrame = false).notMeat)   // EMA 0,5: di antara 0,4–0,6 → tetap
+        assertFalse(s.update(0.1f, null, notMeatFrame = false).notMeat)  // EMA 0,25 < 0,4 → daging lagi
+        assertTrue(s.update(0.1f, null, notMeatFrame = true).notMeat)    // EMA 0,625 > 0,6 → bukan daging
+        s.reset()
+        val st = s.update(0.1f, null)                                    // default: bukan flag
+        assertFalse(st.notMeat)
+    }
+
+    @Test
     fun storageHours_nullKeepsPrevious_andResetClears() {
         val s = LabelSmoother(alpha = 0.5f, warmupFrames = 1)
         assertEquals(4f, s.update(0.2f, 4f).storageHours!!, 1e-6f)

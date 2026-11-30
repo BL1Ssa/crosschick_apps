@@ -51,7 +51,9 @@ class FreshnessClassifier private constructor(
             pSpoiled = raw[FreshnessNative.OUT_P_SPOILED],
             confidence = raw[FreshnessNative.OUT_CONFIDENCE],
             confidenceLevel = ConfidenceLevel.entries[raw[FreshnessNative.OUT_CONFIDENCE_LEVEL].toInt().coerceIn(0, 2)],
-            status = SafetyStatus.entries[raw[FreshnessNative.OUT_STATUS].toInt().coerceIn(0, 2)],
+            status = SafetyStatus.entries[
+                raw[FreshnessNative.OUT_STATUS].toInt().coerceIn(0, SafetyStatus.entries.lastIndex)
+            ],
             storageHours = if (hasTime) raw[FreshnessNative.OUT_STORAGE_H] else null,
             percentRange = if (hasTime) raw[FreshnessNative.OUT_PERCENT_LO]..raw[FreshnessNative.OUT_PERCENT_HI] else null,
             remainingHoursRange = if (hasTime) {

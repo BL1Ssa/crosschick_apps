@@ -8,10 +8,9 @@ import android.os.Bundle
 import android.util.Log
 import android.util.Size
 import android.widget.Toast
-import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
@@ -31,6 +30,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.crosschick.freshness.R
 import com.crosschick.freshness.databinding.ActivityLiveScanBinding
 import com.crosschick.freshness.result.ResultActivity
+import com.crosschick.freshness.ui.BaseActivity
 import com.crosschick.freshness.ui.FreshnessUi
 import com.crosschick.freshness.util.ImageUtils
 import kotlinx.coroutines.launch
@@ -43,7 +43,9 @@ import java.util.concurrent.Executors
  * Tombol foto → foto resolusi penuh, hanya area kotak yang di-decode → halaman detail (persen & sisa jam).
  * Frame tidak pernah disimpan; foto detail hanya disimpan sementara di cache dan dihapus setelah dilihat.
  */
-class LiveScanActivity : AppCompatActivity() {
+class LiveScanActivity : BaseActivity() {
+
+    override val darkSystemBars = true
 
     private lateinit var binding: ActivityLiveScanBinding
     private val viewModel: LiveScanViewModel by viewModels()
@@ -56,8 +58,12 @@ class LiveScanActivity : AppCompatActivity() {
             if (granted) startCamera() else showPermissionPanel(true)
         }
 
+    /** Cadangan: foto dari galeri → halaman hasil (center-crop). */
+    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { startActivity(ResultActivity.forGallery(this, it)) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityLiveScanBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -69,6 +75,8 @@ class LiveScanActivity : AppCompatActivity() {
         binding.btnPermissionBack.setOnClickListener { finish() }
         binding.btnGrant.setOnClickListener { requestPermission.launch(Manifest.permission.CAMERA) }
         binding.btnCapture.setOnClickListener { capture() }
+        binding.btnGallery.setOnClickListener { openGallery() }
+        binding.btnPermissionGallery.setOnClickListener { openGallery() }
         binding.guideOverlay.onGuideRectChanged = ::positionLabels
 
         lifecycleScope.launch {
@@ -208,18 +216,24 @@ class LiveScanActivity : AppCompatActivity() {
             s.isFresh == null -> FreshnessUi.applyChip(
                 chip, FreshnessUi.chipStyle(null), getString(R.string.label_measuring),
             )
+            s.notMeat -> {
+                // Tanpa tingkat keyakinan: keyakinan model tidak bermakna untuk benda yang bukan daging.
+                val style = FreshnessUi.chipStyle(s.isFresh, notMeat = true)
+                FreshnessUi.applyChip(chip, style, getString(style.text))
+            }
             else -> {
                 val style = FreshnessUi.chipStyle(s.isFresh)
                 val text = getString(R.string.chip_live, getString(style.text), getString(FreshnessUi.levelText(s.confidenceLevel)))
                 FreshnessUi.applyChip(chip, style, text)
             }
         }
-        binding.guideOverlay.frameColor = when (s.isFresh) {
-            true -> ContextCompat.getColor(this, R.color.status_fresh)
-            false -> ContextCompat.getColor(this, R.color.status_spoiled)
-            null -> Color.WHITE
+        binding.guideOverlay.frameColor = when {
+            s.isFresh == null || s.notMeat -> Color.WHITE
+            s.isFresh -> FreshnessUi.color(this, R.attr.colorStatusFresh)
+            else -> FreshnessUi.color(this, R.attr.colorStatusSpoiled)
         }
-        val hint = FreshnessUi.qualityHint(this, s.quality) ?: getString(R.string.hint_place_meat)
+        val hint = FreshnessUi.qualityHint(this, s.quality, notMeat = s.notMeat)
+            ?: getString(if (s.isFresh == null) R.string.hint_place_meat else R.string.hint_tap_capture)
         if (binding.txtHint.text.toString() != hint) binding.txtHint.text = hint
         binding.txtPerf.text = if (s.ratePerSecond > 0f) {
             getString(R.string.perf_live, s.inferenceMs, s.ratePerSecond)
@@ -229,11 +243,14 @@ class LiveScanActivity : AppCompatActivity() {
         binding.btnCapture.isEnabled = s.modelReady && !capturing
     }
 
-    /** Chip label tepat di atas kotak, petunjuk tepat di bawahnya. */
+    /** Chip label menempel tepat di atas kotak (gaya label kotak di desain). */
     private fun positionLabels(rect: RectF) {
-        val gap = 12f * resources.displayMetrics.density
+        val gap = 8f * resources.displayMetrics.density
         binding.txtChip.post { binding.txtChip.y = (rect.top - binding.txtChip.height - gap).coerceAtLeast(0f) }
-        binding.txtHint.post { binding.txtHint.y = rect.bottom + gap }
+    }
+
+    private fun openGallery() {
+        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
     private fun showPermissionPanel(show: Boolean) {

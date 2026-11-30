@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: splash sistem memakai ikon aplikasi di latar putih. -->
+    <style name="Theme.CrossChick.Launch">
+        <item name="android:windowBackground">@color/bg_surface</item>
+        <item name="android:windowSplashScreenBackground">@color/bg_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+    </style>
+</resources>

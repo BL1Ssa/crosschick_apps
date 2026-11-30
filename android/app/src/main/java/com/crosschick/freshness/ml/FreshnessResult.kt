@@ -14,9 +14,16 @@ enum class SafetyStatus {
 
     /** Segar tetapi keyakinan rendah atau perkiraan waktu sudah melewati onset (dua head bertentangan). */
     UNCERTAIN,
+
+    /**
+     * Kotak tidak berisi cukup piksel berwarna daging → TANPA vonis, persen, jam; tidak disimpan ke riwayat.
+     * Model hanya mengenal 2 kelas daging, jadi benda lain tetap diberi "segar" dengan keyakinan tinggi.
+     * Nilai ditambahkan di akhir: urutan = kode status C++ (SafetyStatus di freshness_scorer.h).
+     */
+    NOT_MEAT,
 }
 
-/** Petunjuk kualitas foto (hanya petunjuk; hasil tetap ditampilkan). */
+/** Petunjuk kualitas foto. Gelap/silau/buram hanya petunjuk; [notMeat] membuat status [SafetyStatus.NOT_MEAT]. */
 data class QualityHints(
     val tooDark: Boolean,
     val tooBright: Boolean,

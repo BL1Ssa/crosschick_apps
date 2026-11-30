@@ -72,6 +72,7 @@ const char* StatusName(crosschick::SafetyStatus s) {
   switch (s) {
     case crosschick::SafetyStatus::kOk: return "OK";
     case crosschick::SafetyStatus::kNotRecommended: return "TIDAK DISARANKAN DIKONSUMSI";
+    case crosschick::SafetyStatus::kNotMeat: return "BUKAN DAGING (tanpa vonis)";
     default: return "TIDAK PASTI";
   }
 }

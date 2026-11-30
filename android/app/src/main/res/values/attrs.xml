@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warna status per tema (Deuteranopia / Protanopia). Dibaca lewat FreshnessUi.color(). -->
+    <attr name="colorStatusFresh" format="color" />
+    <attr name="colorStatusSpoiled" format="color" />
+    <attr name="colorStatusUncertain" format="color" />
+    <attr name="colorAccentSoft" format="color" />
+    <attr name="colorCta" format="color" />
+</resources>

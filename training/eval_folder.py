@@ -346,8 +346,11 @@ def assess(probs: np.ndarray, t_hat: float | None, q: dict, spoiled: int) -> dic
         pct = lambda hh: 100 * min(max(1 - hh / ONSET, 0.0), 1.0)  # noqa: E731
         r.update(t_jam=round(t_hat, 2), persen=f"{pct(hi):.0f}-{pct(lo):.0f}",
                  sisa_jam=f"{max(0.0, ONSET - hi):.1f}-{max(0.0, ONSET - lo):.1f}")
+    not_meat = q["meat_fraction"] < QG["min_meat_fraction"]  # = C++ FreshnessScorer: dicek paling awal
     if spoiled < 0:
         r["status"] = "-"
+    elif not_meat:
+        r.update(status="BUKAN DAGING", persen="", sisa_jam="")
     elif k == spoiled:
         r.update(status="TIDAK DISARANKAN", persen="0" if has_time else "", sisa_jam="0" if has_time else "")
     elif lvl == "rendah" or (has_time and max(0.0, t_hat) >= ONSET):
@@ -361,7 +364,7 @@ def assess(probs: np.ndarray, t_hat: float | None, q: dict, spoiled: int) -> dic
         flags.append("silau")
     if q["blur_variance"] < QG["min_blur_variance"]:
         flags.append("buram")
-    if q["meat_fraction"] < QG["min_meat_fraction"]:
+    if not_meat:
         flags.append("bukan_daging")
     r["petunjuk"] = "+".join(flags) or "-"
     r["frac_daging"] = round(q["meat_fraction"], 3)
