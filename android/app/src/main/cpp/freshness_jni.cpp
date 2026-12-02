@@ -1,7 +1,10 @@
-// JNI bridge: Kotlin (com.crosschick.freshness.ml.FreshnessNative) <-> C++ FreshnessClassifier + FreshnessScorer.
+// JNI bridge: Kotlin (com.crosschick.freshness.ml.FreshnessNative) <-> C++ FreshnessClassifier + FreshnessScorer
+// (+ ChickenGate opsional).
 //
-// Handle Java (long) menunjuk ke `Engine` (classifier + scorer). Hasil klasifikasi dikembalikan sebagai FloatArray
-// dengan tata letak indeks tetap `Out` di bawah; konstanta yang sama ada di FreshnessNative.kt (jaga tetap sinkron).
+// Handle Java (long) menunjuk ke `Engine` (classifier + scorer). Gerbang "bukan ayam" punya handle TERPISAH
+// (createGate → ChickenGate*) agar bisa dimuat di latar belakang tanpa mengunci classifier yang sedang dipakai
+// kamera live. Hasil klasifikasi dikembalikan sebagai FloatArray dengan tata letak indeks tetap `Out` di bawah;
+// konstanta yang sama ada di FreshnessNative.kt (jaga tetap sinkron).
 
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
@@ -13,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "crosschick/chicken_gate.h"
 #include "crosschick/freshness_classifier.h"
 #include "crosschick/freshness_scorer.h"
 
@@ -20,10 +24,12 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
 using crosschick::Assessment;
+using crosschick::ChickenGate;
 using crosschick::Classification;
 using crosschick::CropSpec;
 using crosschick::FreshnessClassifier;
 using crosschick::FreshnessScorer;
+using crosschick::GateResult;
 using crosschick::ImageView;
 
 namespace {
@@ -54,6 +60,11 @@ enum Out : int {
   kClippedFraction,
   kBlurVariance,
   kClassIndex,
+  // Gerbang (2 Des 2026). Disisipkan SEBELUM kProbabilities karena probabilitas panjangnya bervariasi dan harus
+  // tetap di ekor array; indeks ini tidak pernah disimpan (hanya dibaca saat runtime), jadi aman digeser.
+  kHasGate,
+  kChickenLogit,
+  kGateMs,         // pra-proses + inferensi gerbang
   kProbabilities,  // p0..pN-1 mulai indeks ini
 };
 
@@ -73,6 +84,7 @@ enum Cfg : int {
   kHueWrapMinDeg,
   kSMin,
   kVMin,
+  kGateMinLogit,   // -inf = gerbang tidak pernah menolak
   kCfgCount,
 };
 
@@ -93,7 +105,30 @@ CropSpec MakeCrop(const ImageView& view, jint x0, jint y0, jint side, jint rotat
   return crop;
 }
 
-jfloatArray Pack(JNIEnv* env, const Classification& c, const Assessment& a) {
+// Membaca seluruh asset (AASSET_MODE_BUFFER). false → exception Java sudah dilempar.
+bool ReadAsset(JNIEnv* env, jobject asset_manager, jstring asset_name_j, std::string* name, std::vector<char>* out) {
+  AAssetManager* mgr = AAssetManager_fromJava(env, asset_manager);
+  const char* path = env->GetStringUTFChars(asset_name_j, nullptr);
+  *name = path;
+  env->ReleaseStringUTFChars(asset_name_j, path);
+
+  AAsset* asset = mgr ? AAssetManager_open(mgr, name->c_str(), AASSET_MODE_BUFFER) : nullptr;
+  if (!asset) {
+    ThrowJava(env, "java/io/FileNotFoundException", "Asset tidak ditemukan: " + *name);
+    return false;
+  }
+  const off64_t size = AAsset_getLength64(asset);
+  out->resize(static_cast<size_t>(size));
+  const int read = AAsset_read(asset, out->data(), out->size());
+  AAsset_close(asset);
+  if (read != size) {
+    ThrowJava(env, "java/io/IOException", "Gagal membaca asset: " + *name);
+    return false;
+  }
+  return true;
+}
+
+jfloatArray Pack(JNIEnv* env, const Classification& c, const Assessment& a, const GateResult* g) {
   std::vector<float> out(kProbabilities + c.probabilities.size(), 0.f);
   out[kPreprocessMs] = static_cast<float>(c.preprocess_ms);
   out[kInferenceMs] = static_cast<float>(c.inference_ms);
@@ -114,6 +149,9 @@ jfloatArray Pack(JNIEnv* env, const Classification& c, const Assessment& a) {
   out[kClippedFraction] = c.quality.clipped_fraction;
   out[kBlurVariance] = c.quality.blur_variance;
   out[kClassIndex] = static_cast<float>(c.class_index);
+  out[kHasGate] = a.has_gate ? 1.f : 0.f;
+  out[kChickenLogit] = a.chicken_logit;
+  out[kGateMs] = g ? static_cast<float>(g->preprocess_ms + g->inference_ms) : 0.f;
   for (size_t i = 0; i < c.probabilities.size(); ++i) out[kProbabilities + i] = c.probabilities[i];
 
   jfloatArray arr = env->NewFloatArray(static_cast<jsize>(out.size()));
@@ -121,14 +159,21 @@ jfloatArray Pack(JNIEnv* env, const Classification& c, const Assessment& a) {
   return arr;
 }
 
-jfloatArray Run(JNIEnv* env, Engine* e, const ImageView& view, const CropSpec& crop) {
+// `gate` null → tanpa gerbang (kamera live). Kedua model menilai crop yang sama.
+jfloatArray Run(JNIEnv* env, Engine* e, ChickenGate* gate, const ImageView& view, const CropSpec& crop) {
   Classification result;
   std::string error;
   if (!e->classifier->Classify(view, crop, &result, &error)) {
     ThrowJava(env, "java/lang/RuntimeException", error);
     return nullptr;
   }
-  return Pack(env, result, e->scorer.Assess(result));
+  GateResult g;
+  if (gate && !gate->Score(view, crop, &g, &error)) {
+    ThrowJava(env, "java/lang/RuntimeException", error);
+    return nullptr;
+  }
+  const GateResult* gp = gate ? &g : nullptr;
+  return Pack(env, result, e->scorer.Assess(result, gp), gp);
 }
 
 }  // namespace
@@ -138,24 +183,9 @@ Java_com_crosschick_freshness_ml_FreshnessNative_create(JNIEnv* env, jobject /*t
                                                        jobject asset_manager,
                                                        jstring model_asset,
                                                        jint num_threads) {
-  AAssetManager* mgr = AAssetManager_fromJava(env, asset_manager);
-  const char* path = env->GetStringUTFChars(model_asset, nullptr);
-  const std::string asset_name(path);
-  env->ReleaseStringUTFChars(model_asset, path);
-
-  AAsset* asset = mgr ? AAssetManager_open(mgr, asset_name.c_str(), AASSET_MODE_BUFFER) : nullptr;
-  if (!asset) {
-    ThrowJava(env, "java/io/FileNotFoundException", "Asset tidak ditemukan: " + asset_name);
-    return 0;
-  }
-  const off64_t size = AAsset_getLength64(asset);
-  std::vector<char> data(static_cast<size_t>(size));
-  const int read = AAsset_read(asset, data.data(), data.size());
-  AAsset_close(asset);
-  if (read != size) {
-    ThrowJava(env, "java/io/IOException", "Gagal membaca asset: " + asset_name);
-    return 0;
-  }
+  std::string asset_name;
+  std::vector<char> data;
+  if (!ReadAsset(env, asset_manager, model_asset, &asset_name, &data)) return 0;
 
   crosschick::ClassifierOptions options;
   options.num_threads = num_threads;
@@ -195,6 +225,7 @@ Java_com_crosschick_freshness_ml_FreshnessNative_configure(JNIEnv* env, jobject 
   cfg.max_mean_luma = v[kMaxMeanLuma];
   cfg.max_clipped_fraction = v[kMaxClippedFraction];
   cfg.min_blur_variance = v[kMinBlurVariance];
+  cfg.gate_min_logit = v[kGateMinLogit];
   e->scorer.set_config(cfg);
 
   crosschick::MeatRule rule;
@@ -205,13 +236,39 @@ Java_com_crosschick_freshness_ml_FreshnessNative_configure(JNIEnv* env, jobject 
   e->classifier->SetMeatRule(rule);
 }
 
-// Bitmap ARGB_8888 (galeri / foto dari layar live). side <= 0 → center-crop.
+// Gerbang "bukan ayam" (model kedua). Handle terpisah dari Engine; ditutup dengan destroyGate.
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_crosschick_freshness_ml_FreshnessNative_createGate(JNIEnv* env, jobject /*thiz*/, jobject asset_manager,
+                                                           jstring model_asset, jint num_threads) {
+  std::string asset_name;
+  std::vector<char> data;
+  if (!ReadAsset(env, asset_manager, model_asset, &asset_name, &data)) return 0;
+
+  crosschick::ClassifierOptions options;
+  options.num_threads = num_threads;
+  std::string error;
+  auto gate = ChickenGate::CreateFromBuffer(std::move(data), options, &error);
+  if (!gate) {
+    ThrowJava(env, "java/lang/RuntimeException", error + " (" + asset_name + ")");
+    return 0;
+  }
+  LOGI("Gerbang dimuat: %s, input %d, %d thread", asset_name.c_str(), gate->input_size(), num_threads);
+  return reinterpret_cast<jlong>(gate.release());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_crosschick_freshness_ml_FreshnessNative_destroyGate(JNIEnv* /*env*/, jobject /*thiz*/, jlong gate_handle) {
+  delete reinterpret_cast<ChickenGate*>(gate_handle);
+}
+
+// Bitmap ARGB_8888 (galeri / foto dari layar live). side <= 0 → center-crop. gate_handle 0 → tanpa gerbang.
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_crosschick_freshness_ml_FreshnessNative_classifyBitmap(JNIEnv* env, jobject /*thiz*/, jlong handle,
-                                                               jobject bitmap, jint x0, jint y0, jint side,
-                                                               jint rotation) {
+                                                               jlong gate_handle, jobject bitmap, jint x0,
+                                                               jint y0, jint side, jint rotation) {
   Engine* e = FromHandle(env, handle);
   if (!e) return nullptr;
+  auto* gate = reinterpret_cast<ChickenGate*>(gate_handle);
 
   AndroidBitmapInfo info;
   if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
@@ -228,7 +285,7 @@ Java_com_crosschick_freshness_ml_FreshnessNative_classifyBitmap(JNIEnv* env, job
   const ImageView view{static_cast<const uint8_t*>(pixels), static_cast<int>(info.width),
                        static_cast<int>(info.height), static_cast<int>(info.stride),
                        crosschick::PixelFormat::kRGBA};
-  jfloatArray out = Run(env, e, view, MakeCrop(view, x0, y0, side, rotation));
+  jfloatArray out = Run(env, e, gate, view, MakeCrop(view, x0, y0, side, rotation));
   AndroidBitmap_unlockPixels(env, bitmap);
   return out;
 }
@@ -249,7 +306,8 @@ Java_com_crosschick_freshness_ml_FreshnessNative_classifyFrame(JNIEnv* env, jobj
     return nullptr;
   }
   const ImageView view{data, width, height, row_stride, crosschick::PixelFormat::kRGBA};
-  return Run(env, e, view, MakeCrop(view, x0, y0, side, rotation));
+  // Kamera live: TANPA gerbang (keputusan developer 2 Des 2026: performa live tidak boleh turun).
+  return Run(env, e, nullptr, view, MakeCrop(view, x0, y0, side, rotation));
 }
 
 extern "C" JNIEXPORT jint JNICALL

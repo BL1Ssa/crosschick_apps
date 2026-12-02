@@ -1,7 +1,6 @@
 #include "crosschick/freshness_classifier.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -13,47 +12,22 @@
 #include "tensorflow/lite/kernels/register.h"
 #include "tensorflow/lite/model_builder.h"
 #include "tensorflow/lite/signature_runner.h"
+#include "tflite_util.h"
 
 namespace crosschick {
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using internal::Clock;
+using internal::ElapsedMs;
+using internal::LastDim;
+using internal::ReadOutput;
+using internal::SetError;
+using internal::SupportedType;
 
 constexpr char kSignature[] = "serve";
 constexpr char kInputName[] = "image";
 constexpr char kOutputClass[] = "freshness_class";
 constexpr char kOutputTime[] = "storage_h";
-
-double ElapsedMs(Clock::time_point start) {
-  return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-}
-
-void SetError(std::string* error, std::string msg) {
-  if (error) *error = std::move(msg);
-}
-
-template <typename T>
-T Quantize(float v, float scale, int zero_point) {
-  const float q = std::round(v / scale) + static_cast<float>(zero_point);
-  const float lo = static_cast<float>(std::numeric_limits<T>::min());
-  const float hi = static_cast<float>(std::numeric_limits<T>::max());
-  return static_cast<T>(std::clamp(q, lo, hi));
-}
-
-bool SupportedType(TfLiteType t) {
-  return t == kTfLiteFloat32 || t == kTfLiteUInt8 || t == kTfLiteInt8;
-}
-
-// Nilai elemen ke-i sebuah tensor output (didekuantisasi bila uint8/int8).
-float ReadOutput(const TfLiteTensor* t, int i) {
-  switch (t->type) {
-    case kTfLiteUInt8: return (t->data.uint8[i] - t->params.zero_point) * t->params.scale;
-    case kTfLiteInt8: return (t->data.int8[i] - t->params.zero_point) * t->params.scale;
-    default: return t->data.f[i];
-  }
-}
-
-int LastDim(const TfLiteTensor* t) { return t->dims->data[t->dims->size - 1]; }
 
 }  // namespace
 
@@ -79,18 +53,8 @@ FreshnessClassifier::~FreshnessClassifier() = default;
 
 std::unique_ptr<FreshnessClassifier> FreshnessClassifier::CreateFromFile(
     const std::string& model_path, const ClassifierOptions& options, std::string* error) {
-  std::ifstream file(model_path, std::ios::binary | std::ios::ate);
-  if (!file) {
-    SetError(error, "Tidak dapat membuka model: " + model_path);
-    return nullptr;
-  }
-  const std::streamsize size = file.tellg();
-  file.seekg(0, std::ios::beg);
-  std::vector<char> data(static_cast<size_t>(size));
-  if (!file.read(data.data(), size)) {
-    SetError(error, "Gagal membaca model: " + model_path);
-    return nullptr;
-  }
+  std::vector<char> data;
+  if (!internal::ReadFileBytes(model_path, &data, error)) return nullptr;
   return CreateFromBuffer(std::move(data), options, error);
 }
 
@@ -217,31 +181,13 @@ bool FreshnessClassifier::Classify(const ImageView& image, const CropSpec& crop,
 
   std::lock_guard<std::mutex> lock(impl_->mutex);
   Impl& d = *impl_;
-  TfLiteTensor* in = d.input;
-  const int n = d.in_w * d.in_h;
 
   // Model sudah berisi Rescaling + normalisasi ImageNet -> cukup kirim RGB 0..255.
   auto t0 = Clock::now();
   CropResizeRgb(image, crop, d.in_w, d.scratch.data());
-  switch (in->type) {
-    case kTfLiteFloat32:
-      std::copy(d.scratch.begin(), d.scratch.end(), in->data.f);
-      break;
-    case kTfLiteUInt8: {
-      const float s = in->params.scale;
-      const int zp = in->params.zero_point;
-      for (int i = 0; i < n * 3; ++i) in->data.uint8[i] = Quantize<uint8_t>(d.scratch[i], s, zp);
-      break;
-    }
-    case kTfLiteInt8: {
-      const float s = in->params.scale;
-      const int zp = in->params.zero_point;
-      for (int i = 0; i < n * 3; ++i) in->data.int8[i] = Quantize<int8_t>(d.scratch[i], s, zp);
-      break;
-    }
-    default:
-      SetError(error, "Tipe input tidak didukung");
-      return false;
+  if (!internal::WriteInput(d.scratch, d.input)) {
+    SetError(error, "Tipe input tidak didukung");
+    return false;
   }
   result->quality = ComputeQualityStats(d.scratch.data(), d.in_w, d.in_h, d.meat_rule);
   result->preprocess_ms = ElapsedMs(t0);

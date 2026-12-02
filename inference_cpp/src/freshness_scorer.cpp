@@ -10,7 +10,7 @@ float FreshnessScorer::PercentFromHours(float hours, float onset_h) {
   return 100.f * std::clamp(1.f - hours / onset_h, 0.f, 1.f);
 }
 
-Assessment FreshnessScorer::Assess(const Classification& c) const {
+Assessment FreshnessScorer::Assess(const Classification& c, const GateResult* gate) const {
   const ScorerConfig& k = config_;
   Assessment a;
 
@@ -31,6 +31,12 @@ Assessment FreshnessScorer::Assess(const Classification& c) const {
   }
   if (q.blur_variance < k.min_blur_variance) a.quality_flags |= kQualityBlurry;
   if (q.meat_fraction < k.min_meat_fraction) a.quality_flags |= kQualityNotMeat;
+  if (gate) {
+    a.has_gate = true;
+    a.chicken_logit = gate->logit;
+    // Ditulis "!(>=)" agar logit NaN (model rusak) ikut DITOLAK: gagal-tertutup, bukan lolos diam-diam.
+    if (!(gate->logit >= k.gate_min_logit)) a.quality_flags |= kQualityNotChicken;
+  }
 
   // Rentang persen & sisa jam dari t̂ ± uncertainty_h.
   a.has_time = c.has_storage && std::isfinite(c.storage_h);
@@ -44,8 +50,9 @@ Assessment FreshnessScorer::Assess(const Classification& c) const {
     a.remaining_hi_h = std::max(0.f, k.onset_h - t_lo);
   }
 
-  // Aturan keselamatan: bila ragu, jangan memberi kesan aman. "Bukan daging" dicek paling awal: tanpa vonis.
-  if (a.quality_flags & kQualityNotMeat) {
+  // Aturan keselamatan: bila ragu, jangan memberi kesan aman. "Bukan daging" (warna ATAU gerbang) dicek paling awal:
+  // tanpa vonis.
+  if (a.quality_flags & (kQualityNotMeat | kQualityNotChicken)) {
     a.status = SafetyStatus::kNotMeat;
   } else if (!a.is_fresh) {
     a.status = SafetyStatus::kNotRecommended;

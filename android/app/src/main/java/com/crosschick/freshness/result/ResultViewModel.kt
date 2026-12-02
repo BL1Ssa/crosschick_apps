@@ -32,11 +32,13 @@ data class ResultDisplay(
     val quality: QualityHints?,
     val preprocessMs: Float?,
     val inferenceMs: Float?,
+    /** Waktu gerbang "bukan ayam" (ms); null bila tidak dijalankan atau hasil dari riwayat. */
+    val gateMs: Float? = null,
 ) {
     companion object {
         fun from(r: FreshnessResult, createdAt: Long) = ResultDisplay(
             createdAt, r.status, r.confidenceLevel, r.percentRange, r.remainingHoursRange, r.quality,
-            r.preprocessMs, r.inferenceMs,
+            r.preprocessMs, r.inferenceMs, r.gateMs,
         )
 
         fun from(r: ScanRecord) = ResultDisplay(
@@ -87,7 +89,8 @@ class ResultViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun classifyAndSave(capturePath: String?, galleryUri: Uri?): ResultUiState {
         val app = getApplication<Application>()
-        val classifier = FreshnessRepository.get(app)
+        // Menunggu gerbang "bukan ayam" juga siap: foto tidak boleh dinilai tanpa gerbang (lihat FreshnessRepository).
+        val classifier = FreshnessRepository.getForPhoto(app)
         val createdAt = System.currentTimeMillis()
         val (photo, result) = withContext(Dispatchers.Default) {
             val bmp = when {

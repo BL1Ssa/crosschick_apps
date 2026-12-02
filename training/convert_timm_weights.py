@@ -1,8 +1,15 @@
 """Porting bobot ImageNet MobileNetV4-Conv-Small dari timm (PyTorch) ke Keras.
 
-Keras tidak menyediakan bobot pretrained MNV4, sedangkan Google merilis checkpoint
-resmi lewat timm (`mobilenetv4_conv_small.e2400_r224_in1k`). Script ini menyalin
-bobot tersebut ke backbone Keras lalu memverifikasi output fiturnya identik.
+Keras tidak menyediakan bobot pretrained MNV4, dan Google belum merilis bobot resmi
+("Official weights for Tensorflow models are unreleased", kartu model timm). Yang dipakai
+adalah bobot timm `mobilenetv4_conv_small.e2400_r224_in1k`: reimplementasi arsitektur
+MobileNetV4 (Qin dkk., 2024, arXiv:2404.10518) yang dilatih ulang di ImageNet-1k oleh
+Ross Wightman dengan skrip timm ("hyper-parameters inspired by the MobileNet-V4 paper").
+Bukan hasil resep paper (paper: Conv-S 9.600 epoch; nama `e2400` = 2.400 epoch).
+Kartu model: top-1 73,756% @224 (74,616% @256), 3,8 M parameter, lisensi Apache-2.0
+(https://huggingface.co/timm/mobilenetv4_conv_small.e2400_r224_in1k, dicek 2 Des 2026).
+
+Script ini menyalin bobot tersebut ke backbone Keras lalu memverifikasi output fiturnya identik.
 
     pip install -r requirements-convert.txt
     python convert_timm_weights.py --output weights/mnv4_conv_small_imagenet.weights.h5

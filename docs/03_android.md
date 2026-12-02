@@ -10,7 +10,8 @@
 ## 2. Menyiapkan Model
 
 ```powershell
-.\scripts\copy_model_to_android.ps1 -Model training\exported\freshness_mnv4s_r224_fp16.tflite
+.\scripts\copy_model_to_android.ps1              # model A2 fp16 + gerbang "bukan ayam" FPR 5% (default)
+.\scripts\copy_model_to_android.ps1 -NoGate      # tanpa gerbang
 ```
 
 Hasilnya:
@@ -18,10 +19,20 @@ Hasilnya:
 ```
 android/app/src/main/assets/
 ├── freshness_model.tflite
-└── labels.txt
+├── labels.txt
+├── calibration.json        (+ blok "gate" bila gerbang dipakai)
+└── chicken_gate.tflite     (gerbang "bukan ayam"; tidak ada bila -NoGate)
 ```
 
 `.tflite` tidak dikompresi di APK (`androidResources.noCompress`), sehingga dibaca cepat dari asset.
+Setelah mengganti model, perbarui `HistoryRepository.MODEL_VERSION`.
+
+**Gerbang "bukan ayam" (sejak versi 0.2.0):** hanya dijalankan untuk foto dari layar live dan galeri
+(`FreshnessNative.classifyBitmap`), **tidak** di kamera live (`classifyFrame`) agar performa live tetap.
+`FreshnessRepository` memuat gerbang di latar belakang setelah model kesegaran siap; halaman hasil memakai
+`FreshnessRepository.getForPhoto()` yang menunggu gerbang, sehingga tidak ada foto yang dinilai tanpa gerbang.
+Bila `calibration.json` punya blok `"gate"` tetapi `chicken_gate.tflite` tidak ada/rusak → halaman hasil menampilkan
+error (sengaja gagal-tertutup). Baris waktu di halaman hasil menampilkan `Gerbang … ms` untuk benchmark di HP.
 
 ## 3. Build & Run
 
@@ -87,6 +98,7 @@ Integrasi dengan CameraX (real-time): ambil `ImageProxy.toBitmap()` di `ImageAna
 | Masalah | Solusi |
 |---|---|
 | `Gagal memuat model: Asset tidak ditemukan` | salin `freshness_model.tflite` & `labels.txt` ke `assets/` |
+| Halaman hasil: `Asset tidak ditemukan: chicken_gate.tflite` | `calibration.json` punya blok `"gate"` tetapi model gerbang tidak disalin → jalankan `copy_model_to_android.ps1` (atau `-NoGate`) |
 | `Jumlah label ... tidak sama dengan output model` | gunakan `labels.txt` dari folder export yang sama |
 | `UnsatisfiedLinkError` | pastikan ABI perangkat termasuk dalam `abiFilters`; rebuild (Build → Refresh Linked C++ Projects) |
 | CMake error `Source TensorFlow tidak ditemukan` | jalankan `scripts/setup_tensorflow_source.ps1` |

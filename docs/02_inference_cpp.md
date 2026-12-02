@@ -30,7 +30,16 @@ Menjalankan:
 
 ```powershell
 .\build\Release\classify_image.exe model.tflite labels.txt foto_ayam.jpg --threads 4 --bench 50
+
+# Alur foto/galeri aplikasi lengkap: kalibrasi + gerbang "bukan ayam" (file dari android/app/src/main/assets)
+$A = "android\app\src\main\assets"
+.\build\Release\classify_image.exe $A\freshness_model.tflite $A\labels.txt foto.jpg `
+    --calibration $A\calibration.json --gate $A\chicken_gate.tflite
 ```
+
+Dengan `--gate`, CLI mencetak baris `Gerbang : chicken_logit … (ambang …) -> lolos/DITOLAK` dan status
+`BUKAN DAGING AYAM` bila gerbang atau aturan warna menolak. Uji kesamaan C++ vs Python:
+`training/check_gate_cpp_parity.py`.
 
 Contoh format output (angka ilustrasi):
 
@@ -76,6 +85,25 @@ if (clf->Classify(img, &res, &err)) {
 
 `ImageView` mendukung `kRGB`, `kRGBA`, `kBGR` (OpenCV), `kBGRA`, dan `row_stride_bytes` untuk buffer ber-padding (Android Bitmap).
 
+### Gerbang "bukan ayam" — `ChickenGate` (sejak 2 Des 2026)
+
+Header: [chicken_gate.h](../inference_cpp/include/crosschick/chicken_gate.h). Model TFLite **kedua**
+(`chicken_gate.tflite`, ±5 MB fp16): backbone MobileNetV4-Conv-Small ImageNet-1k (beku) + `Dense(1)`, signature
+`serve`, output `chicken_logit` (logit, bukan probabilitas). Kelas ini hanya menghitung logit; keputusan ada di
+`FreshnessScorer`.
+
+```cpp
+auto gate = crosschick::ChickenGate::CreateFromFile("chicken_gate.tflite", opt, &err);
+crosschick::GateResult g;
+gate->Score(img, crop, &g, &err);                       // crop sama dengan model kesegaran
+crosschick::Assessment a = scorer.Assess(res, &g);      // nullptr = tanpa gerbang (kamera live)
+// a.status == kNotMeat bila chicken_logit < ScorerConfig::gate_min_logit (bit kQualityNotChicken)
+// atau fraksi piksel daging < min_meat_fraction (bit kQualityNotMeat)
+```
+
+Ambang `gate_min_logit` dibaca dari blok `"gate"` di `calibration.json`. Logit NaN ikut ditolak (gagal-tertutup).
+Helper bersama kedua model (kuantisasi input, baca output, baca file) ada di `src/tflite_util.h` (internal).
+
 ## 4. Alur Internal
 
 1. `FlatBufferModel::VerifyAndBuildFromBuffer` — memverifikasi integritas file `.tflite` sebelum dipakai.
@@ -84,6 +112,7 @@ if (clf->Classify(img, &res, &err)) {
    center-crop persegi → resize bilinear (half-pixel center) ke 224×224 → tulis RGB 0..255. Proses ini identik dengan `image_dataset_from_directory(crop_to_aspect_ratio=True)` saat training. Untuk model int8, nilai dikuantisasi memakai `scale`/`zero_point` tensor input.
 4. `Interpreter::Invoke()`.
 5. Output didekuantisasi bila perlu → probabilitas, argmax, label.
+6. Foto/galeri saja: `ChickenGate::Score` pada crop yang sama → `FreshnessScorer::Assess(res, &gate)`.
 
 Tidak ada koneksi jaringan: seluruh proses berjalan lokal.
 

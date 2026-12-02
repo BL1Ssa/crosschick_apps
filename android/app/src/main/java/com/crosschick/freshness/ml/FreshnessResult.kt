@@ -16,14 +16,18 @@ enum class SafetyStatus {
     UNCERTAIN,
 
     /**
-     * Kotak tidak berisi cukup piksel berwarna daging → TANPA vonis, persen, jam; tidak disimpan ke riwayat.
+     * Bukan daging ayam mentah → TANPA vonis, persen, jam; tidak disimpan ke riwayat. Penyebab: aturan warna
+     * ([QualityHints.notMeat]) atau gerbang "bukan ayam" ([QualityHints.notChicken], hanya foto/galeri).
      * Model hanya mengenal 2 kelas daging, jadi benda lain tetap diberi "segar" dengan keyakinan tinggi.
      * Nilai ditambahkan di akhir: urutan = kode status C++ (SafetyStatus di freshness_scorer.h).
      */
     NOT_MEAT,
 }
 
-/** Petunjuk kualitas foto. Gelap/silau/buram hanya petunjuk; [notMeat] membuat status [SafetyStatus.NOT_MEAT]. */
+/**
+ * Petunjuk kualitas foto. Gelap/silau/buram hanya petunjuk; [notMeat] (aturan warna) atau [notChicken] (gerbang)
+ * membuat status [SafetyStatus.NOT_MEAT].
+ */
 data class QualityHints(
     val tooDark: Boolean,
     val tooBright: Boolean,
@@ -33,8 +37,10 @@ data class QualityHints(
     val meanLuma: Float,
     val clippedFraction: Float,
     val blurVariance: Float,
+    /** Gerbang "bukan ayam" menolak foto (selalu false di kamera live: gerbang tidak dijalankan di sana). */
+    val notChicken: Boolean = false,
 ) {
-    val any: Boolean get() = tooDark || tooBright || blurry || notMeat
+    val any: Boolean get() = tooDark || tooBright || blurry || notMeat || notChicken
 }
 
 /**
@@ -58,4 +64,8 @@ data class FreshnessResult(
     val quality: QualityHints,
     val preprocessMs: Float,
     val inferenceMs: Float,
+    /** Logit gerbang "bukan ayam"; null bila gerbang tidak dijalankan (kamera live / tanpa gerbang). */
+    val chickenLogit: Float? = null,
+    /** Waktu gerbang (pra-proses + inferensi, ms); null bila gerbang tidak dijalankan. */
+    val gateMs: Float? = null,
 )

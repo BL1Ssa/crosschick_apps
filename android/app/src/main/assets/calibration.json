@@ -30,5 +30,14 @@
   "max_clipped_fraction": 0.1,
   "min_blur_variance": 20.0,
   "source": "dataset/quality_gate.json (training/calibrate_quality_gate.py)"
+ },
+ "gate": {
+  "gate_min_logit": -6.257361,
+  "gate_fpr": 0.05,
+  "gate_model": "chicken_gate.tflite",
+  "gate_quant": "fp16",
+  "gate_features": "ImageNet_1280 (backbone ImageNet-1k timm asli + Dense)",
+  "gate_source": "training/train_gate.py + training/export_gate_tflite.py (runs/G1_gate)",
+  "gate_rule": "tolak (status kNotMeat + kQualityNotChicken) bila chicken_logit < gate_min_logit"
  }
 }

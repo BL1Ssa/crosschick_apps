@@ -7,6 +7,8 @@ import org.json.JSONObject
  * - onset_h: awal "tidak segar" (jam) → persen = 100·clip(1 − t̂/onset_h), sisa = max(0, onset_h − t̂)
  * - display: ketidakpastian rentang tampilan & ambang tingkat keyakinan
  * - quality_gate: ambang petunjuk kualitas (training/calibrate_quality_gate.py)
+ * - gate (opsional): gerbang "bukan ayam" (training/export_gate_tflite.py). Tanpa blok ini aplikasi berjalan
+ *   tanpa gerbang. Dengan blok ini model [gateModel] WAJIB ada di assets (gagal muat = error, bukan diam-diam).
  */
 data class Calibration(
     val onsetH: Float,
@@ -22,12 +24,19 @@ data class Calibration(
     val meatHueWrapMinDeg: Float,
     val meatSMin: Float,
     val meatVMin: Float,
+    /** Ambang chicken_logit; di bawahnya foto ditolak ("bukan daging"). null = tanpa gerbang. */
+    val gateMinLogit: Float? = null,
+    /** Nama asset model gerbang; null = tanpa gerbang. */
+    val gateModel: String? = null,
 ) {
+    val hasGate: Boolean get() = gateMinLogit != null && gateModel != null
+
     /** Urutan WAJIB sinkron dengan enum `Cfg` di freshness_jni.cpp. */
     fun toNativeConfig(spoiledIndex: Int): FloatArray = floatArrayOf(
         onsetH, uncertaintyH, confidenceHigh, confidenceMid, spoiledIndex.toFloat(),
         minMeatFraction, minMeanLuma, maxMeanLuma, maxClippedFraction, minBlurVariance,
         meatHueMaxDeg, meatHueWrapMinDeg, meatSMin, meatVMin,
+        gateMinLogit?.takeIf { hasGate } ?: Float.NEGATIVE_INFINITY,
     ).also { check(it.size == FreshnessNative.CFG_COUNT) }
 
     fun levelFor(confidence: Float): ConfidenceLevel = when {
@@ -48,8 +57,17 @@ data class Calibration(
             val root = JSONObject(json)
             val display = root.optJSONObject("display")
             val gate = root.optJSONObject("quality_gate")
+            val chickenGate = root.optJSONObject("gate")
             fun JSONObject?.f(key: String, fallback: Float): Float =
                 this?.optDouble(key, fallback.toDouble())?.toFloat() ?: fallback
+            val gateMinLogit = chickenGate?.optDouble("gate_min_logit", Double.NaN)?.toFloat()?.takeIf { it.isFinite() }
+            val gateModel = chickenGate?.optString("gate_model", "")?.takeIf { it.isNotBlank() }
+            if (chickenGate != null) {
+                // Blok "gate" yang tidak lengkap = salah ekspor; lebih aman gagal daripada diam-diam tanpa gerbang.
+                require(gateMinLogit != null && gateModel != null) {
+                    "Blok \"gate\" di calibration.json tidak lengkap (gate_min_logit / gate_model)"
+                }
+            }
             val d = DEFAULT
             return Calibration(
                 onsetH = root.f("onset_h", d.onsetH),
@@ -65,6 +83,8 @@ data class Calibration(
                 meatHueWrapMinDeg = gate.f("meat_hue_wrap_min_deg", d.meatHueWrapMinDeg),
                 meatSMin = gate.f("meat_s_min", d.meatSMin),
                 meatVMin = gate.f("meat_v_min", d.meatVMin),
+                gateMinLogit = gateMinLogit,
+                gateModel = gateModel,
             )
         }
     }

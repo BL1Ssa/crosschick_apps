@@ -7,8 +7,9 @@ import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 
 /**
- * Wrapper Kotlin untuk inference C++ (TensorFlow Lite) MobileNetV4-Conv-Small R224 + FreshnessScorer.
- * Semua proses berjalan offline di perangkat. Panggil [close] saat tidak dipakai (lihat [FreshnessRepository]).
+ * Wrapper Kotlin untuk inference C++ (TensorFlow Lite) MobileNetV4-Conv-Small R224 + FreshnessScorer, plus gerbang
+ * "bukan ayam" opsional (model kedua) untuk foto/galeri. Semua proses berjalan offline di perangkat.
+ * Panggil [close] saat tidak dipakai (lihat [FreshnessRepository]).
  */
 class FreshnessClassifier private constructor(
     private var handle: Long,
@@ -17,16 +18,44 @@ class FreshnessClassifier private constructor(
     val hasStorageOutput: Boolean,
 ) : AutoCloseable {
 
-    /** Galeri / foto dari layar live. [crop] null → center-crop (alur galeri). */
+    /** Handle native gerbang; 0 = belum/tidak dimuat. Ditulis hanya di dalam lock objek ini. */
+    @Volatile
+    private var gateHandle: Long = 0L
+
+    val hasGate: Boolean get() = gateHandle != 0L
+
+    /**
+     * Galeri / foto dari layar live. [crop] null → center-crop (alur galeri).
+     * Gerbang ikut dijalankan bila sudah dimuat — pemanggil foto WAJIB menunggu [FreshnessRepository.getForPhoto].
+     */
     @Synchronized
     fun classify(bitmap: Bitmap, crop: CropSpec? = null): FreshnessResult {
         check(handle != 0L) { "Classifier sudah ditutup" }
         val argb = if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap
         else bitmap.copy(Bitmap.Config.ARGB_8888, false)
         val raw = FreshnessNative.classifyBitmap(
-            handle, argb, crop?.x0 ?: 0, crop?.y0 ?: 0, crop?.side ?: 0, crop?.rotationDegrees ?: 0,
+            handle, gateHandle, argb, crop?.x0 ?: 0, crop?.y0 ?: 0, crop?.side ?: 0, crop?.rotationDegrees ?: 0,
         )
         return parse(raw)
+    }
+
+    /**
+     * Memuat gerbang "bukan ayam" bila calibration.json punya blok `gate`. Operasi berat (±5 MB) → background thread.
+     * Model dibaca DI LUAR lock, sehingga kamera live ([classifyFrame]) tidak tertahan selama pemuatan.
+     * @return true bila gerbang aktif; false bila kalibrasi tanpa gerbang. Asset hilang/rusak → exception.
+     */
+    fun attachGate(context: Context, numThreads: Int = DEFAULT_THREADS): Boolean {
+        val asset = calibration.gateModel?.takeIf { calibration.hasGate } ?: return false
+        val newHandle = FreshnessNative.createGate(context.assets, asset, numThreads)
+        synchronized(this) {
+            if (handle == 0L) {
+                FreshnessNative.destroyGate(newHandle)
+                error("Classifier sudah ditutup")
+            }
+            if (gateHandle != 0L) FreshnessNative.destroyGate(gateHandle)
+            gateHandle = newHandle
+        }
+        return true
     }
 
     /** Frame CameraX (ImageAnalysis RGBA_8888, plane[0]). */
@@ -44,6 +73,7 @@ class FreshnessClassifier private constructor(
         val hasTime = raw[FreshnessNative.OUT_HAS_TIME] > 0.5f
         val flags = raw[FreshnessNative.OUT_QUALITY_FLAGS].toInt()
         val classIndex = raw[FreshnessNative.OUT_CLASS_INDEX].toInt()
+        val gateRan = raw[FreshnessNative.OUT_HAS_GATE] > 0.5f
         return FreshnessResult(
             classIndex = classIndex,
             label = labelAt(classIndex),
@@ -71,9 +101,12 @@ class FreshnessClassifier private constructor(
                 meanLuma = raw[FreshnessNative.OUT_MEAN_LUMA],
                 clippedFraction = raw[FreshnessNative.OUT_CLIPPED_FRACTION],
                 blurVariance = raw[FreshnessNative.OUT_BLUR_VARIANCE],
+                notChicken = flags and FreshnessNative.QUALITY_NOT_CHICKEN != 0,
             ),
             preprocessMs = raw[FreshnessNative.OUT_PREPROCESS_MS],
             inferenceMs = raw[FreshnessNative.OUT_INFERENCE_MS],
+            chickenLogit = if (gateRan) raw[FreshnessNative.OUT_CHICKEN_LOGIT] else null,
+            gateMs = if (gateRan) raw[FreshnessNative.OUT_GATE_MS] else null,
         )
     }
 
@@ -81,6 +114,10 @@ class FreshnessClassifier private constructor(
 
     @Synchronized
     override fun close() {
+        if (gateHandle != 0L) {
+            FreshnessNative.destroyGate(gateHandle)
+            gateHandle = 0L
+        }
         if (handle != 0L) {
             FreshnessNative.destroy(handle)
             handle = 0L
@@ -92,15 +129,16 @@ class FreshnessClassifier private constructor(
         const val MODEL_ASSET = "freshness_model.tflite"
         const val LABELS_ASSET = "labels.txt"
         const val CALIBRATION_ASSET = "calibration.json"
+        private const val DEFAULT_THREADS = 4
         private val SPOILED_LABELS = listOf("tidak_segar", "busuk")
 
-        /** Operasi berat (membaca & menyiapkan model) → panggil dari background thread. */
+        /** Operasi berat (membaca & menyiapkan model) → panggil dari background thread. Gerbang: [attachGate]. */
         fun create(
             context: Context,
             modelAsset: String = MODEL_ASSET,
             labelsAsset: String = LABELS_ASSET,
             calibrationAsset: String = CALIBRATION_ASSET,
-            numThreads: Int = 4,
+            numThreads: Int = DEFAULT_THREADS,
         ): FreshnessClassifier {
             val labels = context.assets.open(labelsAsset).bufferedReader().useLines { lines ->
                 lines.map { it.trim() }.filter { it.isNotEmpty() }.toList()

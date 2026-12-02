@@ -106,6 +106,7 @@
     <string name="rough_note">*Perkiraan kasar, belum divalidasi untuk ayam lokal dan suhu ruang di Indonesia.</string>
     <string name="quality_title">Kualitas foto</string>
     <string name="result_timing">Pra-proses %1$.1f ms · Inferensi %2$.1f ms</string>
+    <string name="result_timing_gate">Pra-proses %1$.1f ms · Inferensi %2$.1f ms · Gerbang %3$.1f ms</string>
     <string name="saved_to_history">Tersimpan di riwayat (hanya di HP ini)</string>
     <string name="save_failed">Hasil tidak tersimpan ke riwayat: %1$s</string>
     <string name="not_saved_not_meat">Tidak disimpan ke riwayat karena daging ayam tidak terdeteksi</string>

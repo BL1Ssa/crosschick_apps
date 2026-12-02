@@ -37,6 +37,7 @@ endif()
 
 # ---- Library inti (dipakai CLI desktop & JNI Android) ----
 add_library(crosschick_inference STATIC
+    src/chicken_gate.cpp
     src/freshness_classifier.cpp
     src/freshness_scorer.cpp
     src/image_ops.cpp)

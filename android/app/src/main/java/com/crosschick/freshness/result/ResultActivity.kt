@@ -143,7 +143,8 @@ class ResultActivity : BaseActivity() {
         if (notMeat) binding.txtRoughNote.isVisible = false
 
         // Petunjuk kualitas (hanya hasil baru). "Bukan daging" sudah menjadi vonis → tidak diulang di sini.
-        val hints = d.quality?.let { q -> FreshnessUi.allQualityHints(this, if (notMeat) q.copy(notMeat = false) else q) }
+        val hints = d.quality
+            ?.let { q -> FreshnessUi.allQualityHints(this, if (notMeat) q.copy(notMeat = false, notChicken = false) else q) }
             .orEmpty()
         binding.txtQuality.isVisible = hints.isNotEmpty()
         binding.txtQuality.text = hints.joinToString("\n")
@@ -156,7 +157,11 @@ class ResultActivity : BaseActivity() {
         }
         binding.txtTiming.isVisible = d.preprocessMs != null && d.inferenceMs != null
         if (d.preprocessMs != null && d.inferenceMs != null) {
-            binding.txtTiming.text = getString(R.string.result_timing, d.preprocessMs, d.inferenceMs)
+            binding.txtTiming.text = if (d.gateMs != null) {
+                getString(R.string.result_timing_gate, d.preprocessMs, d.inferenceMs, d.gateMs)
+            } else {
+                getString(R.string.result_timing, d.preprocessMs, d.inferenceMs)
+            }
         }
         setButtons(s.fromHistory, enabled = true)
     }

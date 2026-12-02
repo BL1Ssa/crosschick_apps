@@ -30,25 +30,37 @@ internal object FreshnessNative {
     const val OUT_CLIPPED_FRACTION = 16
     const val OUT_BLUR_VARIANCE = 17
     const val OUT_CLASS_INDEX = 18
-    const val OUT_PROBABILITIES = 19
+    const val OUT_HAS_GATE = 19
+    const val OUT_CHICKEN_LOGIT = 20
+    const val OUT_GATE_MS = 21
+    /** Probabilitas selalu di ekor array (panjang = jumlah kelas). */
+    const val OUT_PROBABILITIES = 22
 
     // Bit flag kualitas — sinkron dengan enum QualityFlag di freshness_scorer.h.
     const val QUALITY_TOO_DARK = 1
     const val QUALITY_TOO_BRIGHT = 2
     const val QUALITY_BLURRY = 4
     const val QUALITY_NOT_MEAT = 8
+    const val QUALITY_NOT_CHICKEN = 16
 
     /** Panjang FloatArray configure() — urutan didefinisikan di [Calibration.toNativeConfig]. */
-    const val CFG_COUNT = 14
+    const val CFG_COUNT = 15
 
     external fun create(assetManager: AssetManager, modelAsset: String, numThreads: Int): Long
 
     external fun configure(handle: Long, config: FloatArray)
 
-    /** Bitmap wajib ARGB_8888. side <= 0 → center-crop. */
-    external fun classifyBitmap(handle: Long, bitmap: Bitmap, x0: Int, y0: Int, side: Int, rotation: Int): FloatArray
+    /** Gerbang "bukan ayam" (model kedua, handle terpisah). Operasi berat → panggil dari background thread. */
+    external fun createGate(assetManager: AssetManager, modelAsset: String, numThreads: Int): Long
 
-    /** Frame CameraX RGBA_8888: [rgba] = ByteBuffer direct plane[0]. */
+    external fun destroyGate(gateHandle: Long)
+
+    /** Bitmap wajib ARGB_8888. side <= 0 → center-crop. [gateHandle] 0 → tanpa gerbang. */
+    external fun classifyBitmap(
+        handle: Long, gateHandle: Long, bitmap: Bitmap, x0: Int, y0: Int, side: Int, rotation: Int,
+    ): FloatArray
+
+    /** Frame CameraX RGBA_8888: [rgba] = ByteBuffer direct plane[0]. Selalu TANPA gerbang (performa live). */
     external fun classifyFrame(
         handle: Long, rgba: ByteBuffer, width: Int, height: Int, rowStride: Int,
         x0: Int, y0: Int, side: Int, rotation: Int,

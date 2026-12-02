@@ -2,9 +2,12 @@
 //
 //   classify_image <model.tflite> <labels.txt> <gambar> [--threads N] [--bench N]
 //                  [--roi x,y,side] [--rotation 0|90|180|270] [--calibration calibration.json]
+//                  [--gate chicken_gate.tflite]
 //
 // Catatan: stb_image tidak menerapkan orientasi EXIF. Pakai gambar yang sudah tegak (mis. dataset/interim/img1024)
 // atau isi --rotation. Tanpa --roi gambar di-center-crop (sama dengan alur galeri aplikasi).
+// --gate menjalankan gerbang "bukan ayam" seperti alur foto/galeri aplikasi; ambang `gate_min_logit` dibaca dari
+// --calibration (tanpa ambang → gerbang tidak pernah menolak, logit tetap dicetak).
 
 #include <algorithm>
 #include <cstdio>
@@ -19,6 +22,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
+#include "crosschick/chicken_gate.h"
 #include "crosschick/freshness_classifier.h"
 #include "crosschick/freshness_scorer.h"
 
@@ -57,6 +61,7 @@ bool LoadCalibration(const std::string& path, crosschick::ScorerConfig* cfg, cro
   ReadJsonNumber(t, "meat_hue_wrap_min_deg", &rule->hue_wrap_min_deg);
   ReadJsonNumber(t, "meat_s_min", &rule->s_min);
   ReadJsonNumber(t, "meat_v_min", &rule->v_min);
+  ReadJsonNumber(t, "gate_min_logit", &cfg->gate_min_logit);
   return true;
 }
 
@@ -72,7 +77,7 @@ const char* StatusName(crosschick::SafetyStatus s) {
   switch (s) {
     case crosschick::SafetyStatus::kOk: return "OK";
     case crosschick::SafetyStatus::kNotRecommended: return "TIDAK DISARANKAN DIKONSUMSI";
-    case crosschick::SafetyStatus::kNotMeat: return "BUKAN DAGING (tanpa vonis)";
+    case crosschick::SafetyStatus::kNotMeat: return "BUKAN DAGING AYAM (tanpa vonis)";
     default: return "TIDAK PASTI";
   }
 }
@@ -83,7 +88,7 @@ int main(int argc, char** argv) {
   if (argc < 4) {
     std::fprintf(stderr,
                  "Usage: %s <model.tflite> <labels.txt> <image> [--threads N] [--bench N] "
-                 "[--roi x,y,side] [--rotation deg] [--calibration file.json]\n",
+                 "[--roi x,y,side] [--rotation deg] [--calibration file.json] [--gate gate.tflite]\n",
                  argv[0]);
     return 1;
   }
@@ -94,8 +99,10 @@ int main(int argc, char** argv) {
   bool use_roi = false;
   int rotation = 0;
   int bench = 0;
+  const char* gate_path = nullptr;
   for (int i = 4; i + 1 < argc; i += 2) {
     if (std::strcmp(argv[i], "--threads") == 0) options.num_threads = std::atoi(argv[i + 1]);
+    if (std::strcmp(argv[i], "--gate") == 0) gate_path = argv[i + 1];
     if (std::strcmp(argv[i], "--bench") == 0) bench = std::atoi(argv[i + 1]);
     if (std::strcmp(argv[i], "--rotation") == 0) rotation = std::atoi(argv[i + 1]);
     if (std::strcmp(argv[i], "--roi") == 0) {
@@ -122,6 +129,15 @@ int main(int argc, char** argv) {
   }
   const crosschick::FreshnessScorer scorer(scorer_cfg);
 
+  std::unique_ptr<crosschick::ChickenGate> gate;
+  if (gate_path) {
+    gate = crosschick::ChickenGate::CreateFromFile(gate_path, options, &error);
+    if (!gate) {
+      std::fprintf(stderr, "Error gerbang: %s\n", error.c_str());
+      return 1;
+    }
+  }
+
   int w = 0, h = 0, c = 0;
   stbi_uc* pixels = stbi_load(argv[3], &w, &h, &c, 3);
   if (!pixels) {
@@ -138,7 +154,13 @@ int main(int argc, char** argv) {
     stbi_image_free(pixels);
     return 1;
   }
-  const crosschick::Assessment a = scorer.Assess(result);
+  crosschick::GateResult gate_result;
+  if (gate && !gate->Score(view, crop, &gate_result, &error)) {
+    std::fprintf(stderr, "Error gerbang: %s\n", error.c_str());
+    stbi_image_free(pixels);
+    return 1;
+  }
+  const crosschick::Assessment a = scorer.Assess(result, gate ? &gate_result : nullptr);
 
   std::vector<int> order(result.probabilities.size());
   std::iota(order.begin(), order.end(), 0);
@@ -159,6 +181,12 @@ int main(int argc, char** argv) {
     std::printf("Kesegaran  : %.0f-%.0f%% | sisa di suhu ruang: %.1f-%.1f jam\n", a.percent_lo, a.percent_hi,
                 a.remaining_lo_h, a.remaining_hi_h);
   }
+  if (a.has_gate) {
+    std::printf("Gerbang    : chicken_logit %.5f (ambang %.5f) -> %s | %.2f ms\n", a.chicken_logit,
+                scorer_cfg.gate_min_logit,
+                (a.quality_flags & crosschick::kQualityNotChicken) ? "DITOLAK" : "lolos",
+                gate_result.preprocess_ms + gate_result.inference_ms);
+  }
   std::printf("Status     : %s\n", StatusName(a.status));
   std::printf("Kualitas   : luma %.1f | terpotong %.3f | blur %.1f | daging %.3f | flag 0x%X\n",
               result.quality.mean_luma, result.quality.clipped_fraction, result.quality.blur_variance,
@@ -172,6 +200,14 @@ int main(int argc, char** argv) {
       total += result.preprocess_ms + result.inference_ms;
     }
     std::printf("Benchmark  : %d run, rata-rata %.2f ms\n", bench, total / bench);
+    if (gate) {
+      double gate_total = 0.0;
+      for (int i = 0; i < bench; ++i) {
+        gate->Score(view, crop, &gate_result, nullptr);
+        gate_total += gate_result.preprocess_ms + gate_result.inference_ms;
+      }
+      std::printf("Bench gate : %d run, rata-rata %.2f ms\n", bench, gate_total / bench);
+    }
   }
 
   stbi_image_free(pixels);

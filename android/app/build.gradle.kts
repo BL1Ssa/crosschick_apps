@@ -13,8 +13,8 @@ android {
         applicationId = "com.crosschick.freshness"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2           // 0.2.0 (2 Des 2026): gerbang "bukan ayam" untuk foto/galeri
+        versionName = "0.2.0"
 
         ndk {
             // Tambahkan "x86_64" bila ingin menjalankan di emulator.

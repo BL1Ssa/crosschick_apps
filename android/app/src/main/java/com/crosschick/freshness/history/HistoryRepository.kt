@@ -14,8 +14,11 @@ import java.io.FileOutputStream
  */
 object HistoryRepository {
 
-    /** Model yang menilai (dicatat per baris untuk pelaporan). Perbarui bila model di assets diganti. */
-    const val MODEL_VERSION = "A2_market_final-fp16-7d031dd6"
+    /**
+     * Model yang menilai (dicatat per baris untuk pelaporan). Perbarui bila model di assets diganti.
+     * Format: <model kesegaran>-<kuantisasi>-<SHA-256 8 hex> + gerbang "bukan ayam" (fitur, FPR, kuantisasi, hash).
+     */
+    const val MODEL_VERSION = "A2_market_final-fp16-7d031dd6+gate-ImageNet1280-fpr5-fp16-18315011"
 
     private const val DIR = "history"
     private const val PHOTO_MAX_SIDE = 512

@@ -89,7 +89,11 @@ object FreshnessUi {
      * Petunjuk kualitas terpenting (satu kalimat) atau null bila foto baik.
      * [notMeat] = keputusan "bukan daging" (di kamera live: versi yang sudah dihaluskan, bukan flag per frame).
      */
-    fun qualityHint(context: Context, q: QualityHints?, notMeat: Boolean = q?.notMeat == true): String? = when {
+    fun qualityHint(
+        context: Context,
+        q: QualityHints?,
+        notMeat: Boolean = q?.notMeat == true || q?.notChicken == true,
+    ): String? = when {
         q == null -> null
         notMeat -> context.getString(R.string.hint_not_meat)
         q.tooDark -> context.getString(R.string.hint_too_dark)
@@ -99,7 +103,7 @@ object FreshnessUi {
     }
 
     fun allQualityHints(context: Context, q: QualityHints): List<String> = buildList {
-        if (q.notMeat) add(context.getString(R.string.hint_not_meat))
+        if (q.notMeat || q.notChicken) add(context.getString(R.string.hint_not_meat))
         if (q.tooDark) add(context.getString(R.string.hint_too_dark))
         if (q.tooBright) add(context.getString(R.string.hint_too_bright))
         if (q.blurry) add(context.getString(R.string.hint_blurry))
